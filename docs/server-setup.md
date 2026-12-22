@@ -171,6 +171,79 @@ sudo ufw status verbose
 | `02-keys-configured` | создан пользователь `devops`, настроен вход по ключу, 13.11.2026 |
 | `03-ssh-hardened` | применён `99-hardening.conf`, SSH на порту 2222, 13.11.2026 |
 
+## 8. Веб-сервер
+
+| Параметр | Значение |
+|---|---|
+| Пакет | `nginx` из репозитория Ubuntu (1.24.0), служба `nginx` включена в автозапуск |
+| Конфигурация ресурса | `/etc/nginx/sites-available/devops-site`, ссылка в `/etc/nginx/sites-enabled/`; ссылка `default` удалена |
+| Каталог ресурса | `/var/www/devops-site`, владелец `devops:devops`, каталоги `755`, файлы `644` |
+| Сертификат | `/etc/ssl/certs/devops.crt`, `root:root`, `644`, самоподписанный, SAN `DNS:devops.local`, срок 365 дней (до 13.11.2027) |
+| Закрытый ключ | `/etc/ssl/private/devops.key`, `root:root`, `600` (в репозиторий не добавляется) |
+| Журналы | `/var/log/nginx/devops-site.access.log`, `/var/log/nginx/devops-site.error.log` |
+| Порты | 80 (перенаправление 301 на HTTPS), 443 (TLSv1.2, TLSv1.3); правила UFW из раздела 6 |
+
+```bash
+# [VM]
+sudo apt update && sudo apt install -y nginx rsync
+sudo mkdir -p /var/www/devops-site
+sudo chown -R devops:devops /var/www/devops-site
+sudo openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
+  -keyout /etc/ssl/private/devops.key -out /etc/ssl/certs/devops.crt \
+  -subj "/CN=devops.local" -addext "subjectAltName=DNS:devops.local"
+sudo chmod 600 /etc/ssl/private/devops.key                  # явно, проверяется audit.sh
+sudo nano /etc/nginx/sites-available/devops-site             # содержимое ниже
+sudo ln -s /etc/nginx/sites-available/devops-site /etc/nginx/sites-enabled/
+sudo rm /etc/nginx/sites-enabled/default
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+`/etc/nginx/sites-available/devops-site`:
+
+```nginx
+server {
+    listen 80;
+    listen [::]:80;
+    server_name devops.local;
+
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+
+    server_name devops.local;
+
+    ssl_certificate     /etc/ssl/certs/devops.crt;
+    ssl_certificate_key /etc/ssl/private/devops.key;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+
+    root /var/www/devops-site;
+    index index.html;
+
+    location / {
+        try_files $uri $uri/ =404;
+    }
+
+    error_page 404 /404.html;
+
+    access_log /var/log/nginx/devops-site.access.log;
+    error_log /var/log/nginx/devops-site.error.log;
+}
+```
+
+Доставка содержимого и доверие к сертификату на хосте:
+
+```bash
+# [Хост] macOS: штатный openrsync не поддерживает --chmod, нужен rsync 3.x
+brew install rsync
+scp devops:/etc/ssl/certs/devops.crt ~/devops.crt
+scripts/deploy.sh                                            # rsync site/ -> /var/www/devops-site, проверка HTTPS
+```
+
+Снимок `04-nginx-https` — после настройки HTTPS, 13.11.2026.
+
 ## Проверка
 
 Сценарий аудита доставляется на сервер из репозитория и запускается там (он вызывает `sudo`,
