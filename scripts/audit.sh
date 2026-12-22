@@ -73,5 +73,33 @@ fi
 check "Порты 5000 и 5432 не прослушиваются нигде, кроме 127.0.0.1" "нет" "${EXPOSED:-нет}"
 check "Права файла ${APP_ENV} равны 600" "600" "$(stat -c '%a' "$APP_ENV" 2>/dev/null || echo 'нет файла')"
 
+echo "[6] Контрольная работа № 2"
+KR2_DIR="$HOME/kr2"
+KR2_PORT=8003                                  # вариант 3: stats.devops.local
+KR2_CERT="/etc/ssl/certs/kr2.crt"
+if [[ -f "$KR2_DIR/docker-compose.yml" ]]; then
+    REDIS_ID="$(docker compose --project-directory "$KR2_DIR" ps -q redis 2>/dev/null)"
+    check "Контейнер сервиса redis в состоянии healthy" "healthy" \
+          "$( [[ -n "$REDIS_ID" ]] && docker inspect -f '{{.State.Health.Status}}' "$REDIS_ID" 2>/dev/null || echo 'нет контейнера')"
+    # docker compose port выводит одну привязку; при "8003:8003" их две (0.0.0.0 и ::),
+    # поэтому дополнительно собираем все привязки контейнера
+    APP_PUB="$(docker compose --project-directory "$KR2_DIR" port app "$KR2_PORT" 2>/dev/null)"
+    APP_ID="$(docker compose --project-directory "$KR2_DIR" ps -q app 2>/dev/null)"
+    APP_PUB_ALL="$( [[ -n "$APP_ID" ]] && docker inspect -f \
+        '{{range $p, $b := .NetworkSettings.Ports}}{{range $b}}{{.HostIp}}:{{.HostPort}} {{end}}{{end}}' \
+        "$APP_ID" 2>/dev/null | xargs)"
+    check "Порт ${KR2_PORT} опубликован только на 127.0.0.1" "127.0.0.1:${KR2_PORT}" \
+          "$( [[ "$APP_PUB" == "127.0.0.1:${KR2_PORT}" && "$APP_PUB_ALL" == "127.0.0.1:${KR2_PORT}" ]] \
+              && echo "$APP_PUB" || echo "compose=${APP_PUB:-нет}, inspect=${APP_PUB_ALL:-нет}")"
+else
+    check "Каталог проекта ${KR2_DIR} существует" "да" "нет"
+fi
+check "Права файла ${KR2_DIR}/.env равны 600" "600" "$(stat -c '%a' "$KR2_DIR/.env" 2>/dev/null || echo 'нет файла')"
+check "Сертификат kr2.crt действует ещё не менее 30 дн." "0" \
+      "$(openssl x509 -checkend $((30 * 86400)) -noout -in "$KR2_CERT" >/dev/null 2>&1; echo $?)"
+KR2_LINK="/etc/nginx/sites-enabled/kr2"
+check "Ресурс kr2 активирован" "/etc/nginx/sites-available/kr2" \
+      "$( [[ -L "$KR2_LINK" && -e "$KR2_LINK" ]] && readlink -f "$KR2_LINK" || echo 'нет действующей ссылки')"
+
 echo "Пройдено: $PASS, не пройдено: $FAIL"
 [[ $FAIL -eq 0 ]] && exit 0 || exit 1
