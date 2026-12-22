@@ -58,5 +58,20 @@ fi
 check "Нет файлов ресурса, доступных на запись всем" "0 файлов" "$WW"
 check "Права закрытого ключа TLS равны 600" "600" "$(sudo stat -c '%a' "$KEY" 2>/dev/null || echo 'нет файла')"
 
+echo "[5] Контейнеризация"
+APP_ENV="$HOME/app/.env"
+check "Служба docker активна" "active" "$(systemctl is-active docker 2>/dev/null)"
+check "Контейнер СУБД в состоянии healthy" "healthy" \
+      "$(docker inspect -f '{{.State.Health.Status}}' app-db-1 2>/dev/null || echo 'нет контейнера')"
+# порты 5000 и 5432 допустимы только на 127.0.0.1
+if SS_OUT="$(ss -tlnH 2>/dev/null)"; then
+    EXPOSED="$(awk '{print $4}' <<<"$SS_OUT" | grep -E ':(5000|5432)$' \
+               | grep -vE '^127\.0\.0\.1:' | sort -u | paste -sd' ' -)"
+else
+    EXPOSED="ошибка ss"
+fi
+check "Порты 5000 и 5432 не прослушиваются нигде, кроме 127.0.0.1" "нет" "${EXPOSED:-нет}"
+check "Права файла ${APP_ENV} равны 600" "600" "$(stat -c '%a' "$APP_ENV" 2>/dev/null || echo 'нет файла')"
+
 echo "Пройдено: $PASS, не пройдено: $FAIL"
 [[ $FAIL -eq 0 ]] && exit 0 || exit 1

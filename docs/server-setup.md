@@ -244,6 +244,63 @@ scripts/deploy.sh                                            # rsync site/ -> /v
 
 Снимок `04-nginx-https` — после настройки HTTPS, 13.11.2026.
 
+## 9. Контейнеризация
+
+| Параметр | Значение |
+|---|---|
+| Docker Engine | 29.9.3 из официального репозитория `download.docker.com` (пакеты `docker-ce`, `docker-ce-cli`, `containerd.io`, `docker-buildx-plugin`, `docker-compose-plugin`); Compose v5.7.1 |
+| Участники группы `docker` | `devops` (имеет `sudo`; членство в `docker` равносильно правам root) |
+| Проект на сервере | `~devops/app` (= `app/` репозитория, доставляется `rsync --exclude=.env`) |
+| Секреты | `~devops/app/.env`, владелец `devops`, права `600`, только на сервере, в репозитории — `app/.env.example` |
+| Сервисы | `app` (образ `devops-app:1.0`, пользователь `app`, gunicorn на 5000), `db` (`postgres:16-alpine`, healthcheck `pg_isready`) |
+| Публикуемые порты | `127.0.0.1:5000 -> app:5000`; порт 5432 не публикуется |
+| Сеть / том | пользовательская сеть `app_backend`; именованный том `app_db_data` -> `/var/lib/postgresql/data` |
+| Автозапуск | `restart: unless-stopped` для обоих сервисов |
+
+```bash
+# [VM] установка Docker Engine (официальная инструкция для Ubuntu)
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+sudo chmod a+r /etc/apt/keyrings/docker.asc
+sudo tee /etc/apt/sources.list.d/docker.sources <<EOF
+Types: deb
+URIs: https://download.docker.com/linux/ubuntu
+Suites: $(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}")
+Components: stable
+Architectures: $(dpkg --print-architecture)
+Signed-By: /etc/apt/keyrings/docker.asc
+EOF
+sudo apt update
+sudo apt install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+sudo usermod -aG docker devops                               # затем новая SSH-сессия
+
+# [Хост] доставка проекта
+rsync -avz --delete --exclude=.env app/ devops:app/
+
+# [VM] секрет и запуск
+cd ~/app
+cp .env.example .env && chmod 600 .env
+sed -i "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 16)/" .env
+docker compose up -d --build
+docker compose ps                                            # db (healthy)
+```
+
+Обратный прокси-сервер — расположение в HTTPS-блоке `/etc/nginx/sites-available/devops-site`
+(перед `error_page`), применяется `sudo nginx -t && sudo systemctl reload nginx`:
+
+```nginx
+    location /app/ {
+        proxy_pass http://127.0.0.1:5000/;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+```
+
+Проверка с хоста: `curl --cacert ~/devops.crt https://devops.local/app/`.
+Снимок `05-docker-compose` — 13.11.2026.
+
 ## Проверка
 
 Сценарий аудита доставляется на сервер из репозитория и запускается там (он вызывает `sudo`,

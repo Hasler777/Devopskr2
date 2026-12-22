@@ -11,3 +11,11 @@
 ## Практика 6. Nginx и HTTPS
 
 [Сценарий доставки](scripts/deploy.sh) синхронизирует [сайт](site) с /var/www/devops-site. Сначала выполните scripts/deploy.sh --dry-run. Обычный запуск удаляет лишние файлы в целевом каталоге и проверяет HTTPS с сертификатом ~/devops.crt.
+
+## Практика 7. Flask и PostgreSQL
+
+[Проект Compose](app) разворачивается в ~/app на ВМ. Создайте .env из .env.example и задайте уникальный пароль по разделу 9 документации. Nginx проксирует /app/ на 127.0.0.1:5000. Порт PostgreSQL не публикуется.
+
+## Практика 8. Контрольная работа № 2
+
+[Вариант 3 в ветке kr2/variant-3](https://github.com/Hasler777/Devopskr2/tree/kr2/variant-3/kr2) содержит сервис статистики на Flask и Redis. Ветка остаётся открытой до защиты.
