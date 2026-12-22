@@ -90,7 +90,7 @@ if [[ -f "$KR2_DIR/docker-compose.yml" ]]; then
         "$APP_ID" 2>/dev/null | xargs)"
     check "Порт ${KR2_PORT} опубликован только на 127.0.0.1" "127.0.0.1:${KR2_PORT}" \
           "$( [[ "$APP_PUB" == "127.0.0.1:${KR2_PORT}" && "$APP_PUB_ALL" == "127.0.0.1:${KR2_PORT}" ]] \
-              && echo "$APP_PUB" || echo "${APP_PUB_ALL:-не опубликован}")"
+              && echo "$APP_PUB" || echo "compose=${APP_PUB:-нет}, inspect=${APP_PUB_ALL:-нет}")"
 else
     check "Каталог проекта ${KR2_DIR} существует" "да" "нет"
 fi

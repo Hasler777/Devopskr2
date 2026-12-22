@@ -10,6 +10,7 @@
 ~~~bash
 (umask 077 && set -C && printf 'REDIS_PASSWORD=%s\n' "$(openssl rand -hex 32)" > .env)
 chmod 600 .env
+unset REDIS_PASSWORD
 docker compose config --quiet
 docker compose up -d --build
 docker compose ps
