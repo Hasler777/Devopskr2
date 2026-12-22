@@ -316,3 +316,6 @@ rsync -avz --exclude=.git --exclude=.env --exclude=kr2 --exclude=app ./ devops:d
 # [VM]
 cd ~/devops-course-2026 && scripts/audit.sh; echo $?         # 0
 ```
+
+Раздел [6] сценария относится к контрольной работе № 2 (проект `~/kr2`, ресурс `stats.devops.local`):
+до её выполнения он завершается проверками FAIL, и общий код возврата равен 1.
