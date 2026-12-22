@@ -279,8 +279,11 @@ rsync -avz --delete --exclude=.env app/ devops:app/
 
 # [VM] секрет и запуск
 cd ~/app
-cp .env.example .env && chmod 600 .env
-sed -i "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 16)/" .env
+# Только при создании нового проекта. Для существующего тома нужен прежний пароль.
+if [ ! -e .env ]; then
+    (umask 077 && set -C && sed "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 16)/" .env.example > .env)
+fi
+chmod 600 .env
 docker compose up -d --build
 docker compose ps                                            # db (healthy)
 ```
